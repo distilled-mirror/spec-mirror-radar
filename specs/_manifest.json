@@ -1,0 +1,19 @@
+{
+  "source": "https://docs.radar.com/api",
+  "pages": [
+    "beacons",
+    "events",
+    "fraud",
+    "fundamentals",
+    "geocoding",
+    "geofences",
+    "geolocation-tokens",
+    "labels",
+    "maps",
+    "routing",
+    "search",
+    "tracking",
+    "trips",
+    "users"
+  ]
+}
