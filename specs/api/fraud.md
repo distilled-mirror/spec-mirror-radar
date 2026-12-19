@@ -67,7 +67,7 @@ When Fraud is enabled, the [user object](https://docs.radar.com/api/users.md#use
 
 A fraud object for a user whose location is mocked looks like this:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "verified": true,
   "passed": false,
@@ -113,6 +113,9 @@ Send the body as JSON. Unknown fields are rejected.
 | `items[].includeAssociations` | boolean | No | Set to `true` to also block the associated devices for a user, or the immediately associated users for a device, asynchronously. Defaults to `false`. Association processing must be enabled for your project. |
 | `items[].durationMs` | number | No | The duration of the block in milliseconds, starting when the rule is created. Must be non-negative. If omitted, the block has no expiration. |
 | `items[].description` | string | No | A description of the block rule. |
+| `items[].countryCodes` | array of strings | No | Two-letter ISO country codes, for example `US`. The block applies only while the user's verified location is in one of these countries. At least 1 code and at most 100. |
+| `items[].stateCodes` | array of strings | No | Two-letter US state codes, for example `NJ`. The block applies only while the user's verified location is in one of these states. At least 1 code and at most 100. |
+| `items[].expectedStateCodes` | array of strings | No | State codes matched against the user's `expectedStateCode`, set with `Radar.setExpectedJurisdiction()`. Accepts US state codes and any additional expected state codes configured for your project. At least 1 code and at most 100. |
 | `items[].label` | string | No | Either `fraud` or `not_fraud`. Allowed only on items that target a `userId`. Requires fraud labels to be enabled for your project. See the [Labels API](https://docs.radar.com/api/labels.md). |
 | `items[].fraudType` | string | No | A fraud category, up to 100 characters. Accepts alphanumeric characters, dashes, underscores, spaces, periods, and commas. Requires `label`. |
 | `items[].incidentTime` | string | No | The time of the incident as an ISO 8601 datetime with a timezone, for example `2026-10-21T12:00:00Z`. Requires `label`. |
@@ -129,9 +132,11 @@ The HTTP status is `200` when the request was accepted, even if some items faile
 | `responses[].action.changedBlockCount` | number | The number of block rules created for the item. `0` if the target doesn't exist. |
 | `responses[].action.affected` | object | Arrays of the affected `userIds` and `deviceIds` for the direct target. Both arrays are empty if no rule was created. |
 | `responses[].action.statusUrl` | string | Included when `includeAssociations` was `true` and association processing was accepted. The relative URL for [checking the asynchronous action](#get-fraud-action-status), for example `/v1/fraud/actions/act_0f1e2d3c4b5a69788796a5b4c3d2e1f0`. |
-| `responses[].action.configuration` | object | Included when a rule is created. Contains `description` and `expiresAt`, an ISO 8601 datetime. Each is `null` when no description or expiration was specified. |
+| `responses[].action.configuration` | object | Included when a rule is created. Contains `description` and `expiresAt`, an ISO 8601 datetime. Each is `null` when no description or expiration was specified. Also contains `countryCodes`, `stateCodes`, and `expectedStateCodes` when they were specified. |
 
 Check every item's `meta.code`. Failed items don't include `action`.
+
+Without `countryCodes`, `stateCodes`, or `expectedStateCodes`, a block applies everywhere. When an item sets more than one of them, the block applies if the user matches any listed code. The same region scope is copied to the block rules created for associated users or devices.
 
 Optional labels are delivered asynchronously for successful actions on existing users. An item's success doesn't confirm label delivery. Labels aren't submitted for unknown users.
 
@@ -139,7 +144,7 @@ Optional labels are delivered asynchronously for successful actions on existing 
 
 This request blocks one user and one device, and also blocks the users associated with the device.
 
-```bash theme={null}
+```bash theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 curl "https://api.radar.io/v1/fraud/block" \
   -H "Authorization: prj_live_sk_..." \
   -H "Content-Type: application/json" \
@@ -149,7 +154,7 @@ curl "https://api.radar.io/v1/fraud/block" \
 
 Radar returns this response:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 200
@@ -202,7 +207,7 @@ Radar returns this response:
 
 In this response, one item failed:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 200
@@ -225,15 +230,16 @@ In this response, one item failed:
 
 | Status | Meaning | What to do |
 | - | - | - |
-| `400` | The body is invalid: `items` is missing, empty, or over the maximum, an item has both or neither of `userId` and `deviceId`, an item has an unknown field, a label field is set on a `deviceId` item, or `fraudType` or `incidentTime` is set without `label`. Also returned when `includeAssociations` is `true` and association processing isn't enabled for your project. | Fix the request before you retry. To use `includeAssociations`, contact your Radar account team. |
+| `400` | The body is invalid: `items` is missing, empty, or over the maximum, an item has both or neither of `userId` and `deviceId`, an item has an unknown field, a label field is set on a `deviceId` item, or `fraudType` or `incidentTime` is set without `label`, or a country, state, or expected state code is invalid. Also returned when `includeAssociations` is `true` and association processing isn't enabled for your project, or when region codes are set and region-scoped blocks aren't enabled. | Fix the request before you retry. To use `includeAssociations` or region codes, contact your Radar account team. |
 | `401` | The API key is missing or invalid, or isn't a secret key. | Send a valid secret key in the `Authorization` header. |
 | `403` | An item includes `label` and fraud labels aren't enabled for your project. | Remove `label`, or contact your Radar account team to use fraud labels. |
 | `404` | The operation isn't enabled for your project. | Contact your Radar account team. |
 | `429` | The rate limit was exceeded. | Retry with backoff. See [Rate limits](https://docs.radar.com/api/fundamentals.md#rate-limits). |
+| `503` | Radar couldn't resolve the country or state codes in the request. No block rules were created. | Retry with backoff. |
 
 A `403` response looks like this:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 403,
@@ -285,7 +291,7 @@ The partial failure, request error, and asynchronous label delivery behavior des
 
 This request unblocks one user and one device, and also unblocks the users associated with the device.
 
-```bash theme={null}
+```bash theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 curl "https://api.radar.io/v1/fraud/unblock" \
   -H "Authorization: prj_live_sk_..." \
   -H "Content-Type: application/json" \
@@ -295,7 +301,7 @@ curl "https://api.radar.io/v1/fraud/unblock" \
 
 Radar returns this response:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 200
@@ -381,14 +387,14 @@ Poll with a delay between requests, and stop when `operation.meta.code` is no lo
 
 This request gets the status of an asynchronous action.
 
-```bash theme={null}
+```bash theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 curl "https://api.radar.io/v1/fraud/actions/act_0f1e2d3c4b5a69788796a5b4c3d2e1f0" \
   -H "Authorization: prj_live_sk_..."
 ```
 
 Radar returns this response:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 200
@@ -428,7 +434,7 @@ Radar returns this response:
 
 A `404` response looks like this:
 
-```json theme={null}
+```json theme={"theme":{"light":"github-light-default","dark":"github-dark-default"}}
 {
   "meta": {
     "code": 404,
